@@ -1,0 +1,22 @@
+# For local development/testing only, same convention as this project's
+# sibling MCP-server forks (see xdm9mm/synology-mcp's docker-compose.yaml).
+# Production deployment is on hServer-L1, under /srv/shared/ap-imap-mcp,
+# using this same file — see ../eddington-shared/mcp/servers.md once this
+# entry is live there.
+services:
+  ap-imap-mcp:
+    build: .
+    container_name: ap-imap-mcp
+    restart: unless-stopped
+    ports:
+      - "${MCP_PROXY_PORT:-8486}:${MCP_PROXY_PORT:-8486}"
+    env_file: ./.env
+    volumes:
+      # Persists accounts.json + the AES-256 key across container recreation.
+      # Without this volume every restart starts from an empty account store
+      # and re-provisions from PROVISION_ACCOUNT_* (harmless, but loses any
+      # manual edits made via imap_update_account).
+      - ap-imap-mcp-data:/home/mcp/.imap-mcp
+
+volumes:
+  ap-imap-mcp-data:

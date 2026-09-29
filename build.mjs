@@ -44,4 +44,16 @@ await esbuild.build({
   external,
 });
 
+// Eddington-specific addition (not upstream): headless Docker account
+// provisioning entry point. See src/provision-account.ts for why this exists.
+await esbuild.build({
+  entryPoints: ['src/provision-account.ts'],
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  outfile: 'dist/provision-account.js',
+  external,
+  banner: shebang,
+});
+
 console.log('Build complete!');
