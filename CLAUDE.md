@@ -87,32 +87,50 @@ gitignored `.env` (see `.env.example`) is a manual, human-only step.
    `.env.example` to `.env` on the deployment host, and fill in
    `IMAP_MCP_ACCOUNT_ACTION_PISTOL_IMAP_PASSWORD` there. Nothing else in this
    repo needs the password.
-2. **Build and smoke-test the image**: `docker compose build && docker
-   compose up`, then confirm `docker logs ap-imap-mcp` shows the provisioning
-   line and the mcp-proxy startup banner, and that `curl` against
-   `http://localhost:8486/mcp` gets an MCP response (once an MCP client or
-   `curl`-based smoke test is available — this wasn't exercised against the
-   real mailbox since that needs the password, which is explicitly out of
-   scope for whoever/whatever builds this without password-manager access).
-3. **Verify the real IMAP/SMTP connection** once the password is in place:
-   confirm login succeeds, a search/read tool works, and a real send (to a
-   test address) works — SiteGround is a "custom" host in this project's
-   presets, not one of the 15+ built-in providers, so don't assume it behaves
-   identically to Gmail/Outlook.
-4. **Deploy to `hServer-L1`**: `/srv/shared/ap-imap-mcp` + this
-   `docker-compose.yaml`, matching `ha-mcp`/`unifi-network-mcp`/
-   `synology-mcp`. Confirm `MCP_PROXY_PORT` (default `8486` here) doesn't
-   collide with anything already running there (`8086` is ha-mcp, `3000` is
-   unifi-network-mcp, `8485` is synology-mcp as of this writing).
-5. **Once live**: add the connection details to
-   `eddington-shared/mcp/servers.md` (same format as the existing entries),
-   register it with `claude mcp add --scope user` on whichever machines need
-   it, and update `eddington-shared/TODO.md`'s AP email item / the shared
-   note's Decisions section to record it as deployed.
-6. **Revisit the tool allowlist and the delete guardrail** once there's a
-   track record of real use, per the shared note's own suggestion (a
+2. ~~Build and smoke-test the image~~ — **done 2026-09-29** on `hServer-L1`
+   directly (no credentials, no live mailbox): `docker build` succeeded clean;
+   ran with no `PROVISION_ACCOUNT_*`/password vars and provisioning correctly
+   soft-skipped; `docker top` confirmed the real process tree (`npm exec
+   mcp-proxy` → `mcp-proxy` → `node dist/index.js`); `docker stop -t 10`
+   returned in 0.26s with exit 0, so the `npx`-wrapper signal-forwarding
+   concern from the code review didn't materialize — no entrypoint change
+   needed. Image/container were removed afterward (smoke test only, not a
+   deploy). Full writeup in
+   `eddington-shared/notes/2026-09-28-ap-email-agent-access.md`.
+3. ~~Push the built image to the private registry~~ — **done 2026-10-06**.
+   Split `docker-compose.yaml` into a base file (`image:
+   vault.eddington.place:5443/imap-mcp-server:latest`) plus a local-dev-only
+   `docker-compose.override.yaml` (`build: .`, untracked, same convention as
+   the `ms-365-mcp-server` fork). Built on `hLaptop-L2` via `docker compose
+   build`, pushed with `docker push
+   vault.eddington.place:5443/imap-mcp-server:latest` — no separate
+   `docker tag` step needed since the override's build output is already
+   named by the base file's `image:`.
+4. ~~Verify the real IMAP/SMTP connection~~ — **done 2026-10-06**, over the
+   deployed server's own streamable-HTTP MCP endpoint (manual JSON-RPC
+   `tools/call`, no client registered yet at that point): `imap_test_account`
+   confirmed a real IMAP login and folder list, `imap_get_unread_count`
+   confirmed a real read, `imap_send_email` confirmed a real SMTP send
+   (delivered, auto-saved to `INBOX.Sent`). SiteGround behaved as a normal
+   custom IMAP/SMTP host — nothing provider-specific needed.
+5. ~~Deploy to `hServer-L1`~~ — **done 2026-10-06**. Pulled the pushed image
+   into `/srv/shared/ap-imap-mcp` + the base `docker-compose.yaml` (no
+   Dockerfile, no git clone on the host). `MCP_PROXY_PORT` `8486` confirmed
+   free against `ha-mcp` (`8086`), `unifi-network-mcp` (`3000`),
+   `synology-mcp` (`8485`), and `outlook-mcp` (`8487`).
+6. ~~Once live~~ — **done 2026-10-06**: connection details added to
+   `eddington-shared/mcp/servers.md`, registered with `claude mcp add
+   --transport http --scope user ap-imap-mcp http://192.168.1.126:8486/mcp`
+   on `hLaptop-L2` (not yet on other machines), and
+   `eddington-shared/TODO.md`/the shared note updated to record it as
+   deployed. Full writeup:
+   `eddington-shared/notes/2026-09-28-ap-email-agent-access.md`'s
+   "Deployment (2026-10-06)" section.
+7. **Still open — revisit the tool allowlist and the delete guardrail** once
+   there's a track record of real use, per the shared note's own suggestion (a
    draft-then-send gate on top of the allowlist, if send needs more oversight
-   than the allowlist alone gives it).
+   than the allowlist alone gives it). Also still open: who else has access to
+   the club mailbox today.
 
 ---
 

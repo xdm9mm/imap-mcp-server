@@ -1,11 +1,15 @@
-# For local development/testing only, same convention as this project's
-# sibling MCP-server forks (see xdm9mm/synology-mcp's docker-compose.yaml).
-# Production deployment is on hServer-L1, under /srv/shared/ap-imap-mcp,
-# using this same file — see ../eddington-shared/mcp/servers.md once this
-# entry is live there.
+# Base compose file — the one deployed as-is to hServer-L1 (/srv/shared/ap-imap-mcp).
+# Declares `image:`, not `build:`: per the registry policy decided 2026-09-29
+# (eddington-shared/docs/eddington_infrastructure.md), self-built images are pushed to
+# `eddington-registry` and pulled, never rebuilt from source on the host that runs
+# them. hServer-L1 only ever needs this file + .env — no Dockerfile, no git clone.
+#
+# Local dev builds via docker-compose.override.yaml (auto-merged, adds `build:` on top
+# of this `image:`), so `docker compose build` here tags the result with the same name
+# this file declares — ready to `docker compose push` with no separate `docker tag` step.
 services:
   ap-imap-mcp:
-    build: .
+    image: vault.eddington.place:5443/imap-mcp-server:latest
     container_name: ap-imap-mcp
     restart: unless-stopped
     ports:
