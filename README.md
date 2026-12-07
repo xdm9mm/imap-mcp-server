@@ -1,5 +1,7 @@
 # IMAP MCP Server
 
+[![MCPVault: claimed](https://mcpvault.io/badge/imap-mcp-server.svg)](https://mcpvault.io/servers/imap-mcp-server/health?utm_source=external_badge&utm_medium=referral&utm_campaign=mcp_health_report)
+
 A powerful Model Context Protocol (MCP) server that provides seamless IMAP email integration with secure account management and connection pooling.
 
 ## Features
@@ -109,6 +111,44 @@ This will:
 1. Start a local web server
 2. Open your browser to the setup wizard
 3. Guide you through adding email accounts with pre-configured settings
+
+The wizard listens on `127.0.0.1` only, so nothing else on your network can
+reach it.
+
+#### Running the wizard on another machine (server, NAS, VM)
+
+**Recommended: SSH tunnel.** The wizard stays on loopback, and the connection is
+encrypted:
+
+```bash
+ssh -L 3000:localhost:3000 my-server      # then, on the server:
+imap-setup --no-open
+```
+
+Open `http://localhost:3000` in your local browser.
+
+**Alternative: bind to the network.** Pass `--host` (or set `IMAP_MCP_BIND`):
+
+```bash
+imap-setup --host 0.0.0.0 --no-open
+```
+
+The wizard then requires an access token and prints a URL containing it, e.g.
+`http://my-server:3000/?token=…`. Open that URL; the token is exchanged for a
+session cookie and removed from the address bar. Requests without the token are
+refused, and so are cross-origin requests. Scripts can send
+`Authorization: Bearer <token>` instead. To use a fixed token rather than a
+random one per start, set `IMAP_MCP_WIZARD_TOKEN` (at least 16 characters); it is then not printed.
+
+The connection is plain HTTP, so anyone who can read your network traffic can
+see the token and the passwords you enter. Use this only on networks you trust,
+and prefer the SSH tunnel otherwise.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `IMAP_MCP_BIND` | `127.0.0.1` | Address the wizard binds to (`--host` takes precedence) |
+| `IMAP_MCP_WIZARD_TOKEN` | random per start | Access token when bound beyond loopback |
+| `PORT` | `3000` | Port for `npm run web` (`imap-setup` uses `--port`) |
 
 ### Overriding Credentials via Environment Variables
 
@@ -339,6 +379,8 @@ Once configured, the IMAP MCP server provides the following tools in Claude:
   - defaultBcc: Optional BCC address(es) applied automatically to every
       outbound send, reply, forward, and draft for this account. Merged with
       any per-call `bcc` (duplicates removed case-insensitively)
+  - allowedFrom: Optional list of additional sender identities permitted in
+      outbound `From` headers. The account email and login are always allowed
   ```
 
 - **imap_update_account**: Update an existing account (fix SMTP settings, rename, etc.)
@@ -352,7 +394,16 @@ Once configured, the IMAP MCP server provides the following tools in Claude:
       to clear the override and re-enable auto-detection
   - defaultBcc: Optional default BCC address(es) (optional). Pass an empty
       string to clear
+  - allowedFrom: Optional list of additional sender identities. Pass an empty
+      array to clear
   ```
+
+`allowedFrom` is an application-level guardrail, not a hard security boundary:
+an agent with access to `imap_update_account` can change the allowed identities.
+The SMTP server must enforce the actual sender authorization policy. Sender
+mailbox addresses are matched case-insensitively; the supplied display name and
+address casing are preserved in the outbound `From` header. This applies to
+sending, drafts, replies, and forwards.
 
 - **imap_list_accounts**: List all configured accounts
 
@@ -548,6 +599,8 @@ Once configured, the IMAP MCP server provides the following tools in Claude:
   ```
   Parameters:
   - accountId: Account ID to send from
+  - from: Sender identity (optional). Must match the account email/login or an
+      address configured in `allowedFrom`
   - to: Recipient email address(es) — an array, or a single comma-separated string
   - subject: Email subject
   - text: Plain text content (optional)

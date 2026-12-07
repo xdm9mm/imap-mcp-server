@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-10-09
+
+No tool was renamed, and no existing input or output shape changed. The new `from` and `allowedFrom` fields are optional. Local use of the setup wizard is unchanged.
+
+### Security
+- The setup wizard (`imap-setup`) now listens on `127.0.0.1` only. It used to bind to all interfaces, and its loopback `Host` check only stopped browsers. Anyone on the same network could send `Host: localhost` with `curl` and reach the account API while the wizard was running, for example to point an account's IMAP host at their own server.
+- To use the wizard from another machine, either use an SSH tunnel or bind it to the network with `imap-setup --host 0.0.0.0` / `IMAP_MCP_BIND`. In that mode every request needs an access token, which is generated per start and printed as part of the URL (or fixed via `IMAP_MCP_WIZARD_TOKEN`). The token is exchanged for an HttpOnly, SameSite=Strict cookie, or sent as `Authorization: Bearer`. Cross-origin requests are refused. Remote access in a browser previously failed with 403 anyway. The loopback bind comes from #189 by @jmagly. Tests in `tests/web-server-remote-bind.test.ts`.
+
+### Added
+- Send-as aliases (#192). `imap_send_email`, `imap_save_draft`, `imap_reply_to_email` and `imap_forward_email` accept an optional `from`. Accepted senders are the account's email, its login (if that is an email address), and addresses configured in the new optional `allowedFrom` account field (set via `imap_add_account` / `imap_update_account`). The value must parse to exactly one mailbox, so multiple addresses, groups and CR/LF header injection are rejected. Addresses are matched case-insensitively, and the display name is kept. Reply-all also leaves out configured aliases. `allowedFrom` is an application-level guardrail, not a security boundary: the SMTP server enforces the real sender policy.
+
+### Changed
+- Runtime dependencies: `imapflow` 2.2.1, `nodemailer` 10.0.13, `mailparser` 3.9.33, `@modelcontextprotocol/sdk` 1.31, `dotenv` 18.0.5, `chalk` 6.0.1 (#193).
+
+## [2.1.1] - 2026-10-08
+
+No tool was renamed, and no input or output shape changed. `imap_get_email` returns three additional fields.
+
+### Fixed
+- `imap_reply_to_email` with `replyAll: true` replied to the sender only (#188). Cc recipients are kept now, `Reply-To` is honoured, the account's own addresses and duplicates are removed, and `References` carries the full parent chain (RFC 5322 §3.6.4) so threads no longer split. `imap_get_email` additionally returns `cc`, `replyTo` and `references`. Tests in `tests/reply-all.test.ts`.
+- `imap_send_email` stored the Sent copy with a different Message-ID from the delivered message (#187). The Message-ID and Date are now generated once and used for the SMTP send, the Sent copy and the return value.
+- The MCP handshake (`serverInfo.version`) and the setup wizard's `/api/health` endpoint reported a hard-coded `1.0.0` for every release. Both now read the version from `package.json` at runtime. Tests in `tests/package-version.test.ts`.
+
+### Security
+- Dependency advisories cleared — `npm audit` reports 0 vulnerabilities again. The ones on a **runtime** path: `@modelcontextprotocol/sdk` → `^1.32.1` (GHSA-6qxp-vccf-f47h; the affected code is the SDK's OAuth *client*, which this server does not use, but the floor is raised so installs never resolve a flagged version) and `proxy-addr` → 2.0.8 (critical, reached via `express` in the setup wizard's local web server). Dev-only: `source-map-js`, `fast-uri` (override → `^3.1.8`) and `brace-expansion` (override → `^5.0.12`).
+- Removed the unused `nodemon` dev dependency. Nothing referenced it, and it was the only path to the vulnerable `braces` via `chokidar` 3.
+
+### Changed
+- The release workflow now also creates the GitHub Release for the tag, with the matching CHANGELOG section as notes. v1.6.0 to v2.1.0 had been published to npm without one.
+
 ## [2.1.0] - 2026-09-26
 
 No tool was renamed, and no existing input or output shape changed. The new
